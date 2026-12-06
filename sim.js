@@ -1555,6 +1555,7 @@ class AppController {
       await new Promise(r=>setTimeout(r,400));
       this._hideOverlay();
       document.getElementById('uploadZone').style.display='none';
+      const us=document.getElementById('uploadSection');if(us)us.style.display='none';
       document.getElementById('previewSection').style.display='';
       document.getElementById('hintText').textContent=`📍 ${loc.name.split(',').slice(0,3).join(',')}`;
       this._finishSetup(W,H);
@@ -1564,6 +1565,7 @@ class AppController {
       document.getElementById('hintText').textContent='⚠ '+err.message;
       document.getElementById('previewSection').style.display='';
       document.getElementById('uploadZone').style.display='none';
+      const us2=document.getElementById('uploadSection');if(us2)us2.style.display='none';
     }
   }
 
@@ -1579,8 +1581,20 @@ class AppController {
   _updateOverlay(msg,pct){if(msg!==null)document.getElementById('overlayStatus').textContent=msg;if(pct!==null)document.getElementById('progressFill').style.width=pct+'%';}
   _hideOverlay(){document.getElementById('analysisOverlay').style.display='none';}
   _setupCanvas(W,H){
-    const c=document.getElementById('simCanvas');c.width=W;c.height=H;c.style.display='';
-    document.getElementById('stagePlaceholder').style.display='none';
+    // Show sim stage, hide upload zone
+    const stage=document.getElementById('simStage');
+    if(stage)stage.style.display='flex';
+    const uz=document.getElementById('uploadZone');
+    if(uz)uz.style.display='none';
+    const mb=document.getElementById('metricsBar');
+    if(mb)mb.style.display='flex';
+    const gr=document.getElementById('graphRow');
+    if(gr)gr.style.display='';
+    const c=document.getElementById('simCanvas');
+    // Size canvas to stage
+    const sw=stage?stage.clientWidth:W;
+    const sh=stage?Math.max(stage.clientHeight-80,320):H;
+    c.width=sw||W;c.height=sh||H;c.style.display='';
     this.renderer=new Renderer(c,this.network);
     this.graphRdr=new GraphRenderer(document.getElementById('graphCanvas'));
     this.renderer.clear();this.renderer.drawRoads(null);
@@ -1588,8 +1602,11 @@ class AppController {
   _showControls(){
     document.getElementById('controlsSection').style.display='';
     document.getElementById('previewSection').style.display='';
+    const es=document.getElementById('exportSection');if(es)es.style.display='';
     document.getElementById('btnExport').style.display='';
     document.getElementById('btnRecommend').style.display='';
+    document.getElementById('btnSaveScenario').style.display='';
+    document.getElementById('btnLoadScenario').style.display='';
   }
   _showFeatures(){
     if(!this.network)return;
@@ -1658,6 +1675,7 @@ class AppController {
     const loading=document.getElementById('recommendLoading');
     const content=document.getElementById('recommendContent');
     panel.style.display='';
+    const rpw=document.getElementById('recommendPanelWrap');if(rpw)rpw.style.display='';
     loading.style.display='flex';
     content.innerHTML='';
 
