@@ -521,7 +521,12 @@ class Renderer {
 
   drawRoads(signal){
     if(this._roadCacheDirty||(signal&&!this._roadCache)){this._buildRoadCache(signal);}
-    if(this._roadCache&&!this._roadCacheDirty){return;} // already blitted in clear()
+    if(this._roadCache&&!this._roadCacheDirty){
+      // Blit the offscreen cache to the visible canvas
+      this.ctx.drawImage(this._roadCache,0,0);
+      return;
+    }
+    // Fallback: draw directly (OffscreenCanvas unavailable)
     this.network.mode==='motorway'?this._motorway():this._intersection(signal);
   }
 
