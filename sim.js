@@ -1590,14 +1590,18 @@ class AppController {
     if(mb)mb.style.display='flex';
     const gr=document.getElementById('graphRow');
     if(gr)gr.style.display='';
-    const c=document.getElementById('simCanvas');
-    // Size canvas to stage
-    const sw=stage?stage.clientWidth:W;
-    const sh=stage?Math.max(stage.clientHeight-80,320):H;
-    c.width=sw||W;c.height=sh||H;c.style.display='';
-    this.renderer=new Renderer(c,this.network);
-    this.graphRdr=new GraphRenderer(document.getElementById('graphCanvas'));
-    this.renderer.clear();this.renderer.drawRoads(null);
+    // Defer canvas sizing until after the browser has reflowed
+    requestAnimationFrame(()=>{
+      const c=document.getElementById('simCanvas');
+      // Use window dimensions minus sidebar as reliable fallback
+      const sidebarW=parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-w'))||258;
+      const sw=stage&&stage.clientWidth>0 ? stage.clientWidth : window.innerWidth-sidebarW;
+      const sh=stage&&stage.clientHeight>0 ? Math.max(stage.clientHeight-80,320) : Math.max(window.innerHeight-200,400);
+      c.width=sw;c.height=sh;c.style.display='';
+      this.renderer=new Renderer(c,this.network);
+      this.graphRdr=new GraphRenderer(document.getElementById('graphCanvas'));
+      this.renderer.clear();this.renderer.drawRoads(null);
+    });
   }
   _showControls(){
     document.getElementById('controlsSection').style.display='';
