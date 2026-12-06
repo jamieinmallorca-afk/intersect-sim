@@ -1,0 +1,11 @@
+{
+  "name": "intersect-sim",
+  "version": "1.0.0",
+  "description": "Traffic junction simulator — Ma-20/Ma-13 Palma interchange",
+  "scripts": {
+    "start": "npx serve . -l $PORT"
+  },
+  "dependencies": {
+    "serve": "^14.2.4"
+  }
+}
