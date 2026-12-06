@@ -1005,8 +1005,8 @@ class AppController {
         badge.textContent=String.fromCharCode(65+n);
         badge.style.background=n===0?'var(--accent)':this._markColour(n);
         label.textContent=n===0
-          ?'Click the outer end of the first road'
-          :`Click outer end of road ${String.fromCharCode(65+n)} (or Build when done)`;
+          ?'Drag from road start → junction to trace road A'
+          :`Drag road ${String.fromCharCode(65+n)} start → junction (or Build when done)`;
       }
     }
   }
@@ -1014,8 +1014,10 @@ class AppController {
   _buildFromMarkedPoints(canvasW, canvasH){
     const roads=this._roads;
     if(roads.length<1)return null;
-    const cx=canvasW/2, cy=canvasH/2;
     const sx=canvasW/this._imgNaturalW, sy=canvasH/this._imgNaturalH;
+    // Centroid of inner (junction) points — where roads actually converge
+    const cx=roads.reduce((s,r)=>s+r.inner.x*sx,0)/roads.length;
+    const cy=roads.reduce((s,r)=>s+r.inner.y*sy,0)/roads.length;
 
     if(this._markingMode==='motorway'){
       if(!this._motorwayA || !this._motorwayB) return null;
@@ -1138,8 +1140,13 @@ class AppController {
       this._stopSim();
     });
 
-    // Road marking tool
-    document.getElementById('mapPreviewWrap').addEventListener('click', e => this._onMapClick(e));
+    // Road marking tool — drag to trace road arms
+    const wrap=document.getElementById('mapPreviewWrap');
+    this._dragging=false; this._dragPts=[];
+    wrap.addEventListener('pointerdown', e => this._onDragStart(e));
+    wrap.addEventListener('pointermove', e => this._onDragMove(e));
+    wrap.addEventListener('pointerup',   e => this._onDragEnd(e));
+    wrap.addEventListener('pointercancel',e=> { this._dragging=false; this._dragPts=[]; this._redrawOverlay(); });
     document.getElementById('btnBuild').addEventListener('click', () => this._buildFromMarks());
     document.getElementById('btnMarkClear').addEventListener('click', () => {
       this._roads=[];this._pendingOuter=null;this._pendingInner=null;this._pendingWaypoints=[];this._motorwayLine=null;this._motorwayA=null;this._motorwayB=null;this._pendingM1=null;this._pendingM3=null;
@@ -1226,116 +1233,78 @@ class AppController {
     reader.readAsDataURL(file);
   }
 
-  _onMapClick(e){
+  // ── Drag-to-trace road marking ───────────────────────────────────────
+  _ptFromEvent(e){
     const img=document.getElementById('mapThumb');
-    const imgRect=img.getBoundingClientRect();
-    const x=e.clientX-imgRect.left, y=e.clientY-imgRect.top;
-    if(x<0||y<0||x>imgRect.width||y>imgRect.height)return;
-    const pt={
-      x:x*(this._imgNaturalW/imgRect.width),
-      y:y*(this._imgNaturalH/imgRect.height),
-      dx:x, dy:y,
-    };
-
-    // ── Motorway carriageway clicks (M1→M2, then M3→M4) ──────
-    if(this._markingMode==='motorway'){
-      // Phase: collecting carriageway A (M1→M2)
-      if(!this._motorwayA){
-        if(!this._pendingM1){ this._pendingM1=pt; }
-        else{ this._motorwayA={p1:this._pendingM1, p2:pt}; this._pendingM1=null; }
-        this._redrawOverlay(); this._updateMarkBadge(); return;
-      }
-      // Phase: collecting carriageway B (M3→M4)
-      if(!this._motorwayB){
-        if(!this._pendingM3){ this._pendingM3=pt; }
-        else{ this._motorwayB={p1:this._pendingM3, p2:pt}; this._pendingM3=null; }
-        this._redrawOverlay(); this._updateMarkBadge(); return;
-      }
-      // Both carriageways set — now collecting slip roads (fall through below)
-    }
-
-    // ── Intersection mode ──────────────────────────────────
-    if(this._markingMode==='intersection'){
-      if(!this._pendingOuter){ this._pendingOuter=pt; }
-      else{
-        this._roads.push({outer:this._pendingOuter, inner:pt, waypoints:[], type:'road'});
-        this._pendingOuter=null;
-        this._redrawOverlay(); this._updateMarkList(); this._updateMarkBadge();
-      }
-      this._redrawOverlay(); this._updateMarkBadge(); return;
-    }
-
-    // ── Motorway slip road multi-point ────────────────────
-    // Phase A: no tip yet → first click = tip (A)
-    if(!this._pendingOuter){
-      this._pendingOuter=pt;           // tip
-      this._pendingWaypoints=[];       // intermediate points
-      this._showSlipWaypointUI();
-    } else {
-      // Each click adds a waypoint along the curve
-      this._pendingWaypoints.push(pt);
-    }
-    this._redrawOverlay(); this._updateMarkBadge();
+    const r=img.getBoundingClientRect();
+    const x=e.clientX-r.left, y=e.clientY-r.top;
+    if(x<0||y<0||x>r.width||y>r.height) return null;
+    return { x:x*(this._imgNaturalW/r.width), y:y*(this._imgNaturalH/r.height), dx:x, dy:y };
   }
 
-  // Shows the inline UI while collecting waypoints for a slip road
-  _showSlipWaypointUI(){
-    document.getElementById('slipTypePicker')?.remove();
-    const badge=document.getElementById('markModeBadge');
-    const label=document.getElementById('markModeLabel');
-    const n=this._roads.length;
-    badge.textContent=String.fromCharCode(65+n);
-    badge.style.background=this._markColour(n);
-    label.textContent='Click points along the road. Last click = motorway join.';
+  _onDragStart(e){
+    if(e.button!==undefined && e.button!==0) return; // left button only
+    const pt=this._ptFromEvent(e); if(!pt) return;
+    this._dragging=true; this._dragPts=[pt];
+    document.getElementById('mapPreviewWrap').setPointerCapture(e.pointerId);
+    e.preventDefault();
+  }
 
+  _onDragMove(e){
+    if(!this._dragging) return;
+    const pt=this._ptFromEvent(e); if(!pt) return;
+    const last=this._dragPts[this._dragPts.length-1];
+    if(Math.hypot(pt.dx-last.dx, pt.dy-last.dy)<6) return; // sample every ~6px
+    this._dragPts.push(pt);
+    this._redrawOverlay();
+  }
+
+  _onDragEnd(e){
+    if(!this._dragging){ this._dragging=false; return; }
+    this._dragging=false;
+    const pts=this._dragPts; this._dragPts=[];
+    if(pts.length<2){ this._redrawOverlay(); return; } // too short — discard
+    const outer=pts[0], inner=pts[pts.length-1];
+    const waypoints=pts.slice(1,-1);
+
+    if(this._markingMode==='motorway'){
+      if(!this._motorwayA){
+        this._motorwayA={p1:outer, p2:inner, waypoints};
+        this._redrawOverlay(); this._updateMarkBadge();
+      } else if(!this._motorwayB){
+        this._motorwayB={p1:outer, p2:inner, waypoints};
+        this._redrawOverlay(); this._updateMarkBadge();
+      } else {
+        // slip road — pick type
+        this._roads.push({outer, inner, waypoints, type:'off-ramp'});
+        this._promptSlipType(this._roads.length-1);
+        this._redrawOverlay(); this._updateMarkBadge();
+      }
+    } else {
+      // Intersection mode
+      this._roads.push({outer, inner, waypoints, type:'road'});
+      this._redrawOverlay(); this._updateMarkList(); this._updateMarkBadge();
+    }
+  }
+
+  _promptSlipType(roadIdx){
+    document.getElementById('slipTypePicker')?.remove();
+    const road=this._roads[roadIdx];
     const row=document.createElement('div');
     row.id='slipTypePicker';
-    row.style.cssText='display:flex;flex-direction:column;gap:6px;margin-top:6px';
-
-    const info=document.createElement('p');
-    info.style.cssText='font-size:10px;color:var(--text-dim);line-height:1.5;margin:0';
-    info.innerHTML='Click <strong>along the slip road</strong> then click <strong>where it meets the motorway</strong> last. Then choose the type.';
-    row.appendChild(info);
-
-    const typeBtns=document.createElement('div');
-    typeBtns.style.cssText='display:flex;gap:6px';
+    row.style.cssText='display:flex;gap:6px;margin-top:6px';
     ['off-ramp','on-ramp'].forEach(type=>{
       const btn=document.createElement('button');
       btn.className='pill'; btn.style.flex='1'; btn.style.fontSize='11px';
-      btn.textContent=type==='off-ramp'?'↓ Done — Exit':'↑ Done — Entry';
-      btn.onclick=()=>{
-        const wpts=this._pendingWaypoints;
-        if(wpts.length<1){
-          info.textContent='⚠ Click at least 1 more point (the motorway join).'; return;
-        }
-        // Last waypoint = motorway join point (inner/1)
-        const inner=wpts[wpts.length-1];
-        const midWaypoints=wpts.slice(0,-1);
-        this._roads.push({
-          outer:this._pendingOuter,
-          inner,
-          waypoints:midWaypoints,
-          type,
-        });
-        this._pendingOuter=null; this._pendingWaypoints=[];
-        row.remove();
-        this._redrawOverlay(); this._updateMarkList(); this._updateMarkBadge();
-      };
-      typeBtns.appendChild(btn);
+      btn.textContent=type==='off-ramp'?'↓ Exit':'↑ Entry';
+      btn.onclick=()=>{ road.type=type; row.remove(); this._redrawOverlay(); this._updateMarkList(); this._updateMarkBadge(); };
+      row.appendChild(btn);
     });
-    row.appendChild(typeBtns);
-
-    const cancelBtn=document.createElement('button');
-    cancelBtn.className='btn-mark-clear';
-    cancelBtn.style.cssText='font-size:10px;padding:4px';
-    cancelBtn.textContent='✕ Cancel this slip road';
-    cancelBtn.onclick=()=>{
-      this._pendingOuter=null; this._pendingWaypoints=[];
-      row.remove();
-      this._redrawOverlay(); this._updateMarkBadge();
-    };
-    row.appendChild(cancelBtn);
-
+    const cancel=document.createElement('button');
+    cancel.className='btn-mark-clear'; cancel.style.cssText='font-size:10px;padding:4px';
+    cancel.textContent='✕ Remove';
+    cancel.onclick=()=>{ this._roads.splice(roadIdx,1); row.remove(); this._redrawOverlay(); this._updateMarkList(); this._updateMarkBadge(); };
+    row.appendChild(cancel);
     const badge_row=document.getElementById('markModeBadge').parentElement;
     badge_row.parentElement.insertBefore(row, badge_row.nextSibling);
   }
@@ -1347,6 +1316,19 @@ class AppController {
     const ctx=oc.getContext('2d');
     ctx.clearRect(0,0,oc.width,oc.height);
     const sx=oc.width/(img.clientWidth||oc.width), sy=oc.height/(img.clientHeight||oc.height);
+
+    // Live drag trace
+    if(this._dragging && this._dragPts && this._dragPts.length>1){
+      ctx.save();
+      ctx.strokeStyle='rgba(29,88,168,0.75)'; ctx.lineWidth=2.5; ctx.setLineDash([5,4]);
+      ctx.lineJoin='round'; ctx.lineCap='round';
+      ctx.beginPath();
+      this._dragPts.forEach((p,j)=>{
+        const px=p.dx*sx, py=p.dy*sy;
+        j===0?ctx.moveTo(px,py):ctx.lineTo(px,py);
+      });
+      ctx.stroke(); ctx.restore();
+    }
 
     // Draw M→M motorway line in blue
     // Draw carriageway A (M1→M2) and B (M3→M4)
