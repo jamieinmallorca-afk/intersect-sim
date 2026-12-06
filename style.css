@@ -9,20 +9,20 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  /* Palette — asphalt blues + road-amber */
-  --base:      #0d1521;
-  --surface:   #132035;
-  --panel:     #1c3050;
-  --lift:      #243a63;
-  --border:    #2a4270;
-  --accent:    #2563a8;
-  --accent-hi: #3b82d4;
-  --amber:     #f0c93a;
-  --amber-dim: rgba(240,201,58,.12);
-  --text:      #d4dff0;
-  --muted:     #6b85ab;
-  --danger:    #e05c5c;
-  --success:   #3ec97e;
+  /* Palette — light mode, road-sign blue + amber */
+  --base:      #f0f4f9;
+  --surface:   #ffffff;
+  --panel:     #e8edf5;
+  --lift:      #dce4ef;
+  --border:    #c8d4e6;
+  --accent:    #1d58a8;
+  --accent-hi: #2563c4;
+  --amber:     #d4950a;
+  --amber-dim: rgba(212,149,10,.10);
+  --text:      #0f1f36;
+  --muted:     #5a7498;
+  --danger:    #c0392b;
+  --success:   #1e8a4a;
 
   /* Type */
   --sans: 'IBM Plex Sans', system-ui, sans-serif;
@@ -598,7 +598,7 @@ input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
 /* ══ ANALYSIS OVERLAY ════════════════════════════════ */
 .analysis-overlay {
   position: absolute; inset: 0;
-  background: rgba(13,21,33,.82);
+  background: rgba(240,244,249,.88);
   backdrop-filter: blur(6px);
   display: flex; align-items: center; justify-content: center;
   z-index: 20;
@@ -652,7 +652,7 @@ input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
 }
 .hud-pill {
   padding: 3px 10px;
-  background: rgba(13,21,33,.88);
+  background: rgba(255,255,255,.88);
   border: 1px solid var(--border);
   border-radius: 2px;
   font-size: 10px;
