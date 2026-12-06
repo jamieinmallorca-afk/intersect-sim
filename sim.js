@@ -306,23 +306,47 @@ class Vehicle {
     const exits=net.roads.filter((_,i)=>i!==roadIdx);
     const xr=exits[Math.floor(Math.random()*exits.length)]||er;
     this.entryRoad=er; this.exitRoad=xr;
-    const perpIn=er.angleRad+Math.PI/2, perpOut=xr.angleRad+Math.PI/2;
-    // RIGHT-HAND TRAFFIC:
-    // Approaching the junction: vehicle is on RIGHT side of its road = +perp offset
-    // (road points FROM external endpoint TO junction, so +perp = right of travel direction)
+
+    // Build lateral offset helper: given a polyline direction at point p, offset right
+    const perpOff=(a,b,dist)=>{
+      const dx=b.x-a.x,dy=b.y-a.y,ln=Math.hypot(dx,dy)||1;
+      return{ox:(-dy/ln)*dist, oy:(dx/ln)*dist};
+    };
+
+    // Use renderPts if available (outer→inner polyline); fall back to straight
+    const inPts=er.renderPts&&er.renderPts.length>=2
+      ? er.renderPts
+      : [{x:er.ex,y:er.ey},{x:er.ix,y:er.iy}];
+    // Exit road travels inner→outer (reversed)
+    const outPts=xr.renderPts&&xr.renderPts.length>=2
+      ? [...xr.renderPts].reverse()
+      : [{x:xr.ix,y:xr.iy},{x:xr.ex,y:xr.ey}];
+
     const inOff=LANE_W*(Math.floor(Math.random()*er.lanesIn)+0.5);
-    // Exiting the junction: vehicle travels AWAY from junction along exit road
-    // Direction of travel is now REVERSED relative to the road definition
-    // So right-hand side = NEGATIVE perp offset
     const outOff=LANE_W*(Math.floor(Math.random()*xr.lanesOut)+0.5);
-    this.x=er.ex+Math.cos(perpIn)*inOff; this.y=er.ey-Math.sin(perpIn)*inOff;
+
+    // Start at outer end of entry road, offset to right lane
+    const {ox:iox,oy:ioy}=perpOff(inPts[0],inPts[1],inOff);
+    this.x=inPts[0].x+iox; this.y=inPts[0].y+ioy;
     this.speed=SPEED.urban;
     this.hesTimer=Math.max(0,this.rules.hesitationMean*(0.5+Math.random()));
+
+    // Path: follow inPts toward junction, cross box, follow outPts away
+    const inWaypoints=inPts.slice(1,-1).map(p=>({x:p.x+iox,y:p.y+ioy,action:'MOVING',speed:SPEED.urban}));
+    const stopPt=inPts[inPts.length-1]; // inner end of entry
+    const {ox:oox,oy:ooy}=perpOff(outPts[0],outPts[1]||outPts[0],outOff);
+    const outWaypoints=outPts.slice(1).map((p,i,a)=>({
+      x:p.x+oox,y:p.y+ooy,
+      action:i===a.length-1?'DONE':'MOVING',
+      speed:SPEED.urban
+    }));
+
     this.path=[
-      { x:er.ix+Math.cos(perpIn)*inOff,   y:er.iy-Math.sin(perpIn)*inOff,   action:'STOP_CHECK', speed:SPEED.urban    },
-      { x:net.cx+(Math.random()-0.5)*14,   y:net.cy+(Math.random()-0.5)*14,  action:'CROSS',      speed:SPEED.urban*0.7 },
-      { x:xr.ix-Math.cos(perpOut)*outOff,  y:xr.iy+Math.sin(perpOut)*outOff, action:'EXIT',       speed:SPEED.urban    },
-      { x:xr.ex-Math.cos(perpOut)*outOff,  y:xr.ey+Math.sin(perpOut)*outOff, action:'DONE',       speed:SPEED.urban    },
+      ...inWaypoints,
+      { x:stopPt.x+iox, y:stopPt.y+ioy, action:'STOP_CHECK', speed:SPEED.urban },
+      { x:net.cx+(Math.random()-0.5)*14, y:net.cy+(Math.random()-0.5)*14, action:'CROSS', speed:SPEED.urban*0.7 },
+      { x:outPts[0].x+oox, y:outPts[0].y+ooy, action:'EXIT', speed:SPEED.urban },
+      ...outWaypoints,
     ];
   }
 
@@ -532,30 +556,53 @@ class Renderer {
 
   _intersection(signal){
     const ctx=this.ctx,net=this.network;
+    // Helper: draw a polyline with a given stroke width
+    const polyStroke=(pts,lw,col,dash=[])=>{
+      if(!pts||pts.length<2)return;
+      ctx.save();ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.lineJoin='round';ctx.lineCap='round';
+      ctx.setLineDash(dash);ctx.beginPath();
+      pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+      ctx.stroke();ctx.restore();
+    };
+    // Helper: parallel offset of a polyline by dist pixels (positive = left of travel direction)
+    const offset=(pts,dist)=>pts.map((p,i)=>{
+      const a=i>0?pts[i-1]:pts[0],b=i<pts.length-1?pts[i+1]:pts[pts.length-1];
+      const dx=b.x-a.x,dy=b.y-a.y,ln=Math.hypot(dx,dy)||1;
+      return{x:p.x+(-dy/ln)*dist,y:p.y+(dx/ln)*dist};
+    });
+
     net.roads.forEach(road=>{
-      const tW=(road.lanesIn+road.lanesOut)*LANE_W+6,reach=Math.hypot(road.ex-net.cx,road.ey-net.cy);
-      const perp=road.angleRad+Math.PI/2;
-      ctx.save();ctx.translate(net.cx,net.cy);ctx.rotate(-road.angleRad);
-      ctx.fillStyle='#c8d8b8';ctx.fillRect(0,-tW/2-8,reach,tW+16);
-      ctx.fillStyle=road.roadType==='major'?'#8a9099':'#9aa0ad';ctx.fillRect(0,-tW/2,reach,tW);
-      ctx.strokeStyle='rgba(255,255,255,0.9)';ctx.lineWidth=2;ctx.setLineDash([]);
-      ctx.beginPath();ctx.moveTo(30,-tW/2);ctx.lineTo(reach,-tW/2);ctx.stroke();
-      ctx.beginPath();ctx.moveTo(30,tW/2);ctx.lineTo(reach,tW/2);ctx.stroke();
-      ctx.strokeStyle='#f0c040';ctx.lineWidth=1.5;
-      ctx.beginPath();ctx.moveTo(0,-1.5);ctx.lineTo(reach,-1.5);ctx.stroke();
-      ctx.beginPath();ctx.moveTo(0,1.5);ctx.lineTo(reach,1.5);ctx.stroke();
-      ctx.strokeStyle='rgba(255,255,255,0.7)';ctx.lineWidth=1;ctx.setLineDash([10,10]);
-      for(let l=1;l<road.lanesIn;l++){ctx.beginPath();ctx.moveTo(30,l*LANE_W);ctx.lineTo(reach,l*LANE_W);ctx.stroke();}
-      for(let l=1;l<road.lanesOut;l++){ctx.beginPath();ctx.moveTo(30,-l*LANE_W);ctx.lineTo(reach,-l*LANE_W);ctx.stroke();}
-      ctx.setLineDash([]);ctx.restore();
+      const tW=(road.lanesIn+road.lanesOut)*LANE_W;
+      // Use renderPts (full polyline from outer to inner) if available
+      const pts=road.renderPts&&road.renderPts.length>=2
+        ? road.renderPts
+        : [{x:road.ex,y:road.ey},{x:road.ix,y:road.iy}];
+      // Verge (green shoulder)
+      polyStroke(pts,tW+16,'#c8d8b8');
+      // Road surface
+      polyStroke(pts,tW,road.roadType==='major'?'#8a9099':'#9aa0ad');
+      // Edge lines
+      polyStroke(offset(pts, tW/2)  ,1.5,'rgba(255,255,255,0.85)');
+      polyStroke(offset(pts,-tW/2)  ,1.5,'rgba(255,255,255,0.85)');
+      // Centre double yellow
+      polyStroke(offset(pts, 1.5),1.2,'#f0c040');
+      polyStroke(offset(pts,-1.5),1.2,'#f0c040');
+      // Dashed lane dividers
+      for(let l=1;l<road.lanesIn;l++)  polyStroke(offset(pts, l*LANE_W),1,'rgba(255,255,255,0.65)',[10,10]);
+      for(let l=1;l<road.lanesOut;l++) polyStroke(offset(pts,-l*LANE_W),1,'rgba(255,255,255,0.65)',[10,10]);
+      // Traffic signal dot near inner end
       if(road.hasSignal&&signal){
         const col=signal.states[road.id]==='green'?'#16a34a':'#dc2626';
-        const sx=road.ix+Math.cos(road.angleRad)*18+Math.cos(perp)*20,sy=road.iy-Math.sin(road.angleRad)*18-Math.sin(perp)*20;
+        const p=pts[pts.length-1], pp=pts[Math.max(0,pts.length-2)];
+        const ang=Math.atan2(pp.y-p.y,pp.x-p.x);
+        const perp=ang+Math.PI/2;
+        const sx=p.x+Math.cos(ang)*18+Math.cos(perp)*20,sy=p.y+Math.sin(ang)*18+Math.sin(perp)*20;
         ctx.beginPath();ctx.arc(sx,sy,8,0,Math.PI*2);ctx.fillStyle='#222';ctx.fill();
         ctx.beginPath();ctx.arc(sx,sy,5,0,Math.PI*2);ctx.fillStyle=col;ctx.fill();
         ctx.beginPath();ctx.arc(sx,sy,11,0,Math.PI*2);ctx.fillStyle=col+'44';ctx.fill();
       }
     });
+    // Junction box at centre
     const hw=net.roads.reduce((m,r)=>Math.max(m,(r.lanesIn+r.lanesOut)*LANE_W+6),40);
     if(net.intersectionType==='roundabout'){
       ctx.beginPath();ctx.arc(net.cx,net.cy,58,0,Math.PI*2);ctx.fillStyle='#9aa0ad';ctx.fill();
@@ -1102,6 +1149,8 @@ class AppController {
       const netRoads=roads.map((road,i)=>{
         const ox=road.outer.x*sx, oy=road.outer.y*sy;
         const ix=road.inner.x*sx, iy=road.inner.y*sy;
+        const wpts=(road.waypoints||[]).map(p=>({x:p.x*sx,y:p.y*sy}));
+        const renderPts=[{x:ox,y:oy},...wpts,{x:ix,y:iy}];
         const dx=ix-ox, dy=iy-oy;
         const rad=Math.atan2(-dy,dx);
         const deg=((rad*180/Math.PI)+360)%360;
@@ -1110,6 +1159,7 @@ class AppController {
           lanesIn:2, lanesOut:2, hasSignal:roads.length<=4,
           hasCrosswalk:false, roadType:'major',
           ex:ox, ey:oy, ix:ix, iy:iy,
+          renderPts,
         };
       });
       const type=netRoads.length===3?'T-junction':netRoads.length===4?'4-way':'complex';
