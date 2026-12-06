@@ -22,7 +22,8 @@
 'use strict';
 
 const ANTHROPIC_API  = 'https://api.anthropic.com/v1/messages';
-const MODEL          = 'claude-sonnet-4-20250514';
+const MODEL          = 'claude-sonnet-5-5-20251001';
+const MODEL_FAST     = 'claude-haiku-4-5-20251001';
 const FPS            = 30;
 const LANE_W         = 14;
 const CAR_W          = 11;
@@ -140,11 +141,12 @@ For MOTORWAY JUNCTIONS:
         'Content-Type': 'application/json',
         'x-api-key': apiKey,
         'anthropic-version': '2023-06-01',
+        'anthropic-beta': 'prompt-caching-2024-07-31',
         'anthropic-dangerous-direct-browser-access': 'true',
       },
       body: JSON.stringify({
         model: MODEL, max_tokens: 1200,
-        system: systemPrompt,
+        system: [{ type:'text', text:systemPrompt, cache_control:{ type:'ephemeral' } }],
         messages: [{ role:'user', content:[
           { type:'image', source:{ type:'base64', media_type:mimeType, data:imageBase64 } },
           { type:'text',  text:'Analyse this road map image and return the JSON.' }
@@ -486,10 +488,31 @@ class MetricsTracker {
 // ════════════════════════════════════════════════════════════════
 
 class Renderer {
-  constructor(canvas,network){this.canvas=canvas;this.ctx=canvas.getContext('2d');this.network=network;this.W=canvas.width;this.H=canvas.height;}
+  constructor(canvas,network){
+    this.canvas=canvas;this.ctx=canvas.getContext('2d');this.network=network;
+    this.W=canvas.width;this.H=canvas.height;
+    this._roadCache=null;this._roadCacheDirty=true;
+  }
+
+  invalidateRoadCache(){this._roadCacheDirty=true;}
+
+  _buildRoadCache(signal){
+    const oc=(typeof OffscreenCanvas!=='undefined')?new OffscreenCanvas(this.W,this.H):null;
+    if(!oc){this._roadCache=null;return;}
+    const octx=oc.getContext('2d');
+    octx.fillStyle='#dce8d0';octx.fillRect(0,0,this.W,this.H);
+    octx.strokeStyle='rgba(160,180,150,0.35)';octx.lineWidth=1;
+    for(let x=0;x<this.W;x+=40){octx.beginPath();octx.moveTo(x,0);octx.lineTo(x,this.H);octx.stroke();}
+    for(let y=0;y<this.H;y+=40){octx.beginPath();octx.moveTo(0,y);octx.lineTo(this.W,y);octx.stroke();}
+    const saved=this.ctx;this.ctx=octx;
+    this.network.mode==='motorway'?this._motorway():this._intersection(signal);
+    this.ctx=saved;
+    this._roadCache=oc;this._roadCacheDirty=false;
+  }
 
   clear(){
     const ctx=this.ctx;
+    if(this._roadCache&&!this._roadCacheDirty){ctx.drawImage(this._roadCache,0,0);return;}
     ctx.fillStyle='#dce8d0';ctx.fillRect(0,0,this.W,this.H);
     ctx.strokeStyle='rgba(160,180,150,0.35)';ctx.lineWidth=1;
     for(let x=0;x<this.W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,this.H);ctx.stroke();}
@@ -497,6 +520,8 @@ class Renderer {
   }
 
   drawRoads(signal){
+    if(this._roadCacheDirty||(signal&&!this._roadCache)){this._buildRoadCache(signal);}
+    if(this._roadCache&&!this._roadCacheDirty){return;} // already blitted in clear()
     this.network.mode==='motorway'?this._motorway():this._intersection(signal);
   }
 
@@ -1593,7 +1618,7 @@ class AppController {
     const loop=now=>{
       const dt=Math.min((now-last)/1000,0.05);last=now;
       this.simulation.step(dt);this.simTime+=dt;
-      this.renderer.clear();this.renderer.drawRoads(this.simulation.signal);
+      if(this.simulation.signal)this.renderer.invalidateRoadCache();this.renderer.clear();this.renderer.drawRoads(this.simulation.signal);
       this.renderer.drawHeatmap(this.simulation.vehicles);this.renderer.drawVehicles(this.simulation.vehicles);
       this._updateMetrics();this._redrawGraph();
       this.animId=requestAnimationFrame(loop);
@@ -1692,7 +1717,7 @@ Focus on: merge distances, slip road geometry, lane management, signage/variable
       const resp=await fetch('https://api.anthropic.com/v1/messages',{
         method:'POST',
         headers:{'Content-Type':'application/json','x-api-key':apiKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-        body:JSON.stringify({model:'claude-haiku-4-5-20251001',max_tokens:1200,messages:[{role:'user',content:prompt}]})
+        body:JSON.stringify({model:MODEL_FAST,max_tokens:1200,messages:[{role:'user',content:prompt}]})
       });
       if(!resp.ok){const e=await resp.json();throw new Error(e.error?.message||`API error ${resp.status}`);}
       const data=await resp.json();
