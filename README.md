@@ -10,6 +10,7 @@ Live: https://intersect-sim-production.up.railway.app
 - **Tap a road** to change its lanes or speed limit, close it, or (where traffic enters) type in a real count.
 - **Test fixes** runs a list of changes through the same traffic and ranks them by seconds lost per vehicle.
 - **Copy link** shares the junction with your changes.
+- **EN / ES** switches between English and Spanish. The page starts in the browser's language and remembers the choice; `?lang=es` opens it in Spanish.
 
 No account or API key is needed. An Anthropic key is only used if you ask Claude to write up the test results; it goes straight from the browser to Anthropic and is never stored.
 
@@ -23,6 +24,7 @@ No account or API key is needed. An Anthropic key is only used if you ask Claude
 | `js/art.js` | Road surface and markings |
 | `js/lab.js`, `js/lab-worker.js` | Test fixes, off the main thread |
 | `js/app.js` | The page |
+| `js/i18n.js` | Spanish text. The English text is the key |
 | `data/` | Example junctions, so the page always opens with something |
 | `vendor/` | MapLibre GL JS (BSD-3) and the Overpass font (OFL) |
 

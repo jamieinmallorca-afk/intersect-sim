@@ -1,5 +1,6 @@
 // osm.js: finding places and downloading road data. OpenStreetMap, no key needed.
 import { drivesLeft } from './network.js';
+import { fail, lang } from './i18n.js';
 
 // private.coffee allows use in any project; overpass-api.de asks apps to go easy, so it is only the backup.
 const SERVERS = ['https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter'];
@@ -18,17 +19,17 @@ export function readCoords(q) {
 
 export async function findPlace(q) {
   const c = readCoords(q); if (c) return { ...c, name: '', left: await sideOfRoad(c.lat, c.lon) };
-  if (/^https?:/.test(q.trim())) throw new Error('That link has no coordinates in it. Open it, then copy the full address from the browser bar.');
+  if (/^https?:/.test(q.trim())) throw fail('That link has no coordinates in it. Open it, then copy the full address from the browser bar.');
   const plain = q.replace(/\b(junction|intersection|interchange|crossroads|roundabout|cruce|intersecci[oó]n|rotonda|nudo|enlace|glorieta)\b/gi, ' ').replace(/\s+/g, ' ').trim();
   const tries = [...new Set([q.trim(), plain, plain.replace(/\s*(&|\/|\band\b|\by\b)\s*/gi, ', '), plain.split(/\s*(?:&|\/|\band\b)\s*/i)[0]])].filter(Boolean);
   for (const t of tries) {
     const [signal, done] = timed(10000); let r;
-    try { r = await fetch(`${PLACES}/search?format=jsonv2&limit=1&addressdetails=1&q=${encodeURIComponent(t)}`, { signal }); } catch { throw new Error('Could not reach the place search. Check your connection and try again.'); } finally { done(); }
-    if (!r.ok) throw new Error('The place search is busy. Try again in a moment.');
+    try { r = await fetch(`${PLACES}/search?format=jsonv2&limit=1&addressdetails=1&accept-language=${lang}&q=${encodeURIComponent(t)}`, { signal }); } catch { throw fail('Could not reach the place search. Check your connection and try again.'); } finally { done(); }
+    if (!r.ok) throw fail('The place search is busy. Try again in a moment.');
     const d = await r.json(); if (d.length) { const a = d[0].address || {}; return { lat: +d[0].lat, lon: +d[0].lon, name: a.city || a.town || a.village || a.municipality || a.county || '', left: drivesLeft(a.country_code) }; }
     await new Promise(k => setTimeout(k, 1100));       // the service asks for at most one request a second
   }
-  throw new Error(`Nothing found for "${q}". Try a street and town, or paste a Google Maps link.`);
+  throw fail('Nothing found for "{q}". Try a street and town, or paste a Google Maps link.', { q });
 }
 
 const BOX = [[49.9, 61, -11, 1.4], [-48, -10, 112, 180], [24, 46, 128.5, 146], [6, 35, 68, 90], [-35, -22, 16.5, 33], [5.6, 20.4, 97.4, 105.5], [-11, 7.4, 95, 141], [34.5, 35.7, 32.2, 34.6], [35.7, 36.1, 14.1, 14.6], [22.1, 22.6, 113.8, 114.5]];
@@ -53,5 +54,5 @@ export async function fetchRoads(lat, lon) {
       return d;
     } catch (e) { last = e.name === 'AbortError' ? 'timed out' : 'no connection'; } finally { done(); }
   }
-  throw new Error(`The free road-data service did not answer (${last}). It gets busy; wait a minute and try again.`);
+  throw fail('The free road-data service did not answer ({why}). It gets busy; wait a minute and try again.', { why: last });
 }

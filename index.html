@@ -11,62 +11,63 @@
 <body>
 <main id="stage">
   <div id="ground" aria-hidden="true"></div>
-  <canvas id="view" tabindex="0" aria-label="Map of the junction with moving traffic. Drag to move, scroll or pinch to zoom, tap a road to change it."></canvas>
+  <canvas id="view" tabindex="0" data-t-label="Map of the junction with moving traffic. Drag to move, scroll or pinch to zoom, tap a road to change it." aria-label="Map of the junction with moving traffic. Drag to move, scroll or pinch to zoom, tap a road to change it."></canvas>
   <header id="sign"><h1 id="signName">Loading</h1><p id="signKind"></p></header>
+  <div id="lang" role="group" data-t-label="Language" aria-label="Language"><button data-v="en" lang="en" aria-label="English">EN</button><button data-v="es" lang="es" aria-label="Español">ES</button></div>
   <button id="build" class="go" hidden>Build the junction here</button>
   <div id="cross" hidden aria-hidden="true"></div>
-  <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Show the whole junction"><svg viewBox="0 0 20 20" width="18" height="18"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
+  <div id="zoom"><button id="zin" data-t-label="Zoom in" aria-label="Zoom in">+</button><button id="zout" data-t-label="Zoom out" aria-label="Zoom out">−</button><button id="zfit" data-t-label="Show the whole junction" aria-label="Show the whole junction"><svg viewBox="0 0 20 20" width="18" height="18"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
   <section id="road" hidden aria-live="polite"></section>
   <div id="busy" hidden role="status"><i></i><span id="busyText"></span></div>
-  <p id="credit">Roads © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors<span id="credit2"></span></p>
+  <p id="credit"><span data-t="Roads ©">Roads ©</span> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> <span data-t="contributors">contributors</span><span id="credit2" hidden><span data-t=", map">, map</span> <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a></span></p>
 </main>
 
 <aside id="panel">
   <form id="find">
-    <label for="q">Find a junction</label>
-    <div class="row"><input id="q" type="search" placeholder="Town and road, or a map link" autocomplete="off" enterkeyhint="search"><button class="go">Find</button></div>
+    <label for="q" data-t="Find a junction">Find a junction</label>
+    <div class="row"><input id="q" type="search" data-t-hint="Town and road, or a map link" placeholder="Town and road, or a map link" autocomplete="off" enterkeyhint="search"><button class="go" data-t="Find">Find</button></div>
     <p id="findNote" class="note" role="status">Paste a Google Maps link, or move the map and build what you see.</p>
-    <div id="examples" class="chips" aria-label="Examples"></div>
+    <div id="examples" class="chips" data-t-label="Examples" aria-label="Examples"></div>
   </form>
 
   <section id="now">
-    <div class="big"><p><b id="mDelay">0</b> <span>seconds lost per vehicle</span></p><canvas id="spark" height="52" aria-hidden="true"></canvas></div>
-    <dl><div><dt>Vehicles an hour</dt><dd id="mFlow">0</dd></div><div><dt>Average speed</dt><dd id="mSpeed">0 km/h</dd></div><div><dt>Standing still</dt><dd id="mStop">0</dd></div></dl>
-    <div class="row play"><button id="play" class="go">Pause</button><div class="seg" id="speed" role="group" aria-label="Playback speed"><button data-v="1">1×</button><button data-v="2">2×</button><button data-v="4">4×</button><button data-v="8">8×</button></div></div>
+    <div class="big"><p><b id="mDelay">0</b> <span data-t="seconds lost per vehicle">seconds lost per vehicle</span></p><canvas id="spark" height="52" aria-hidden="true"></canvas></div>
+    <dl><div><dt data-t="Vehicles an hour">Vehicles an hour</dt><dd id="mFlow">0</dd></div><div><dt data-t="Average speed">Average speed</dt><dd id="mSpeed">0 km/h</dd></div><div><dt data-t="Standing still">Standing still</dt><dd id="mStop">0</dd></div></dl>
+    <div class="row play"><button id="play" class="go">Pause</button><div class="seg" id="speed" role="group" data-t-label="Playback speed" aria-label="Playback speed"><button data-v="1">1×</button><button data-v="2">2×</button><button data-v="4">4×</button><button data-v="8">8×</button></div></div>
   </section>
 
   <section>
-    <label for="dem">Traffic <output id="demOut"></output></label>
+    <label for="dem"><span data-t="Traffic">Traffic</span> <output id="demOut"></output></label>
     <input id="dem" type="range" min="5" max="150" step="1">
-    <div class="seg" id="demSet" role="group" aria-label="Traffic presets"><button data-v="12">Night</button><button data-v="55">Midday</button><button data-v="85">Rush hour</button></div>
+    <div class="seg" id="demSet" role="group" data-t-label="Traffic presets" aria-label="Traffic presets"><button data-v="12" data-t="Night">Night</button><button data-v="55" data-t="Midday">Midday</button><button data-v="85" data-t="Rush hour">Rush hour</button></div>
     <div id="sigBox" hidden>
-      <label id="sigLab">Traffic lights</label>
-      <div class="seg" id="sig" role="group" aria-labelledby="sigLab"><button data-v="adaptive">Adaptive</button><button data-v="fixed">Fixed</button><button data-v="off">Off</button></div>
-      <div id="cycBox" hidden><label for="cyc">Full cycle <output id="cycOut"></output></label><input id="cyc" type="range" min="40" max="150" step="5"></div>
+      <label id="sigLab" data-t="Traffic lights">Traffic lights</label>
+      <div class="seg" id="sig" role="group" aria-labelledby="sigLab"><button data-v="adaptive" data-t="Adaptive">Adaptive</button><button data-v="fixed" data-t="Fixed">Fixed</button><button data-v="off" data-t="Off">Off</button></div>
+      <div id="cycBox" hidden><label for="cyc"><span data-t="Full cycle">Full cycle</span> <output id="cycOut"></output></label><input id="cyc" type="range" min="40" max="150" step="5"></div>
     </div>
-    <label class="tick"><input type="checkbox" id="heat" checked> Colour roads where traffic is slow</label>
+    <label class="tick"><input type="checkbox" id="heat" checked> <span data-t="Colour roads where traffic is slow">Colour roads where traffic is slow</span></label>
   </section>
 
   <section>
-    <h2>Where time is lost</h2>
+    <h2 data-t="Where time is lost">Where time is lost</h2>
     <ol id="worst"></ol>
     <p id="edits" class="note" hidden></p>
   </section>
 
   <section>
-    <h2>Test fixes</h2>
-    <p class="note">Runs each change through the same five sets of traffic. Only differences bigger than chance count as better or worse.</p>
+    <h2 data-t="Test fixes">Test fixes</h2>
+    <p class="note" data-t="Runs each change through the same five sets of traffic. Only differences bigger than chance count as better or worse.">Runs each change through the same five sets of traffic. Only differences bigger than chance count as better or worse.</p>
     <button id="test" class="go">Test fixes</button>
     <ol id="fixes"></ol>
-    <details id="ai" hidden><summary>Write this up with Claude</summary>
-      <label for="key">Anthropic API key</label><input id="key" type="password" autocomplete="off" placeholder="sk-ant-…">
-      <p class="note">Sent only to Anthropic, straight from this page, and never saved.</p>
-      <button id="ask">Write the summary</button><div id="aiOut"></div></details>
+    <details id="ai" hidden><summary data-t="Write this up with Claude">Write this up with Claude</summary>
+      <label for="key" data-t="Anthropic API key">Anthropic API key</label><input id="key" type="password" autocomplete="off" placeholder="sk-ant-…">
+      <p class="note" data-t="Sent only to Anthropic, straight from this page, and never saved.">Sent only to Anthropic, straight from this page, and never saved.</p>
+      <button id="ask" data-t="Write the summary">Write the summary</button><div id="aiOut"></div></details>
   </section>
 
   <section class="last">
-    <div class="row"><button id="share">Copy link</button><button id="csv">Download data</button></div>
-    <p class="note">Traffic volumes are estimates based on road type. Tap a road where traffic enters to type in a real count.</p>
+    <div class="row"><button id="share">Copy link</button><button id="csv" data-t="Download data">Download data</button></div>
+    <p class="note" data-t="Traffic volumes are estimates based on road type. Tap a road where traffic enters to type in a real count.">Traffic volumes are estimates based on road type. Tap a road where traffic enters to type in a real count.</p>
   </section>
 </aside>
 <script type="module" src="js/app.js"></script>

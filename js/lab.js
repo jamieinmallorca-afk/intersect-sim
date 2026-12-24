@@ -1,6 +1,7 @@
 // lab.js: builds the list of changes worth trying, and measures each one off screen.
 import { buildNetwork } from './network.js';
 import { Sim, DT } from './sim.js';
+import { t } from './i18n.js';
 
 const WARM = 180, RUN = 480, SEEDS = [11, 42, 73, 104, 135];
 const dirs = ['eastbound', 'south-eastbound', 'southbound', 'south-westbound', 'westbound', 'north-westbound', 'northbound', 'north-eastbound'];
@@ -9,12 +10,13 @@ const named = e => e.link && !e.name ? '' : e.ref || e.name;
 const seek = (e, side) => { let q = [e]; const seen = new Set(q); for (let i = 0; i < 8 && q.length; i++) { const nx = []; for (const k of q) for (const n of k[side]) if (!seen.has(n)) { seen.add(n); if (named(n)) return named(n); nx.push(n); } q = nx; } return ''; };
 // unnamed links are described by what they join
 export function roadName(e) {
-  if (named(e)) return named(e); if (e.ring) return 'Roundabout'; const a = seek(e, 'inn'), b = seek(e, 'out');
-  return a && b && a !== b ? `${a} to ${b} link` : a || b ? `${a || b} slip road` : e.link || e.rank >= 6 ? 'Slip road' : 'Side road';
+  if (named(e)) return named(e); if (e.ring) return t('Roundabout'); const a = seek(e, 'inn'), b = seek(e, 'out');
+  return a && b && a !== b ? t('{a} to {b} link', { a, b }) : a || b ? t('{a} slip road', { a: a || b }) : e.link || e.rank >= 6 ? t('Slip road') : t('Side road');
 }
 // tell apart two stretches of the same road
-export function where(net, e) { const same = net.edges.filter(q => label(q) === label(e)); if (same.length < 2) return ''; const p = mid(e), d = Math.round(Math.hypot(p.x, p.y) / 50) * 50; return d ? `, ${d} m from the middle` : ', at the middle'; }
-export const label = e => { const n = roadName(e); return / link$/.test(n) ? n : `${n} ${heading(e)}`; };
+export function where(net, e, step = 50) { const same = net.edges.filter(q => label(q) === label(e)); if (same.length < 2) return ''; const p = mid(e), d = Math.round(Math.hypot(p.x, p.y) / step) * step; return d ? t(', {d} m from the middle', { d }) : t(', at the middle'); }
+const joins = e => { if (named(e) || e.ring) return false; const a = seek(e, 'inn'), b = seek(e, 'out'); return !!(a && b && a !== b); };
+export const label = e => joins(e) ? roadName(e) : t(`{a} ${heading(e)}`, { a: roadName(e) });
 
 export function measure(osm, netOpt, simOpt, seeds = SEEDS) {
   const each = []; let out = 0;
@@ -38,10 +40,9 @@ const more = (edits, es, n = 1) => { const r = { ...edits }; for (const e of es)
 export function ideas(net, netOpt, simOpt) {
   const list = [], ed = netOpt.edits || {};
   if (net.signals.length) {
-    const n = net.signals.length > 1 ? 'all signals' : 'the signals';
-    if (simOpt.signals !== 'adaptive') list.push({ name: `Make ${n} adapt to queues`, sim: { signals: 'adaptive' } });
-    for (const c of [60, 90, 120]) if (!(simOpt.signals === 'fixed' && simOpt.cycle === c)) list.push({ name: `Fixed ${c} s signal cycle`, sim: { signals: 'fixed', cycle: c } });
-  } else if (net.places.some(p => p.kind === 'junction' && p.ins && p.ins.length >= 3)) list.push({ name: 'Add adaptive traffic lights', net: { addSignals: true }, sim: { signals: 'adaptive' } });
+    if (simOpt.signals !== 'adaptive') list.push({ say: () => t(net.signals.length > 1 ? 'Make all signals adapt to queues' : 'Make the signals adapt to queues'), sim: { signals: 'adaptive' } });
+    for (const c of [60, 90, 120]) if (!(simOpt.signals === 'fixed' && simOpt.cycle === c)) list.push({ say: () => t('Fixed {c} s signal cycle', { c }), sim: { signals: 'fixed', cycle: c } });
+  } else if (net.places.some(p => p.kind === 'junction' && p.ins && p.ins.length >= 3)) list.push({ say: () => t('Add adaptive traffic lights'), net: { addSignals: true }, sim: { signals: 'adaptive' } });
   // A queue sits behind the pinch point, not on it. Follow the traffic on from each slow road to the
   // stretch carrying the most vehicles per lane, and widen that (and anything narrower on the way).
   const T = Math.max(1, net.edges.reduce((m, e) => Math.max(m, e.flowN), 0)), used = new Set();
@@ -50,11 +51,11 @@ export function ideas(net, netOpt, simOpt) {
     const path = [w]; for (let e = w; path.length < 5;) { e = [...e.out].sort((a, b) => b.flowN - a.flowN)[0]; if (!e || path.includes(e)) break; path.push(e); }
     const load = e => e.flowN / e.n, tight = path.reduce((p, q) => load(q) > load(p) * 1.05 ? q : p), upto = path.slice(0, path.indexOf(tight) + 1), es = upto.filter(e => e === tight || (e !== w && e.n <= tight.n));
     const k = es.map(e => e.id).sort().join(); if (used.has(k) || used.size >= 4 || tight.n >= 6 || tight.flowN < T * 0.04) continue; used.add(k);
-    list.push({ name: `Extra lane on ${/( link| slip road)$/.test(roadName(tight)) || /^(Roundabout|S)/.test(roadName(tight)) ? 'the ' : ''}${label(tight)}${where(net, tight)}`, net: { edits: more(ed, es) }, at: mid(tight) });
+    list.push({ road: tight, wide: es.length > 1, say() { const twin = list.some(q => q.road && q.road !== tight && q.wide === this.wide && label(q.road) + where(net, q.road) === label(tight) + where(net, tight)), r = label(tight) + where(net, tight, twin ? 5 : 50); return t(named(tight) ? 'Extra lane on {r}' : 'Extra lane on the {r}', { r }) + (this.wide ? t(', and the stretch before it') : ''); }, net: { edits: more(ed, es) }, at: mid(tight) });
   }
-  if (net.edges.some(e => e.aux)) list.push({ name: 'Twice the merging length', net: { aux: 320 } });
-  if (net.edges.some(e => e.rank >= 6 && e.speed > 25)) list.push({ name: 'Lower the fast roads to 80 km/h', net: { speedCap: 80 } });
-  list.push({ name: '10% less traffic', sim: { demand: simOpt.demand * 0.9 }, ref: true });
+  if (net.edges.some(e => e.aux)) list.push({ say: () => t('Twice the merging length'), net: { aux: 320 } });
+  if (net.edges.some(e => e.rank >= 6 && e.speed > 25)) list.push({ say: () => t('Lower the fast roads to 80 km/h'), net: { speedCap: 80 } });
+  list.push({ say: () => t('10% less traffic'), sim: { demand: simOpt.demand * 0.9 }, ref: true });
   return list;
 }
 export const mid = e => { const p = e.line.at((e.s0 + e.s1) / 2); return { x: p.x, y: p.y }; };
