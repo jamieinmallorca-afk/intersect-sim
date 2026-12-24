@@ -1,9 +1,11 @@
 {
   "name": "intersect-sim",
-  "version": "1.0.0",
-  "description": "Traffic junction simulator — Ma-20/Ma-13 Palma interchange",
+  "version": "2.0.0",
+  "description": "Build any junction from map data, run traffic through it, and test fixes",
+  "type": "module",
   "scripts": {
-    "start": "npx serve . -l $PORT"
+    "start": "npx serve . -l $PORT",
+    "test": "node tests/check.mjs"
   },
   "dependencies": {
     "serve": "^14.2.4"

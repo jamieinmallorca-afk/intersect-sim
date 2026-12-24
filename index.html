@@ -1,251 +1,74 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>IntersectSim — Traffic Junction Simulator</title>
-<link rel="stylesheet" href="style.css"/>
+<meta charset="utf-8">
+<title>IntersectSim</title>
+<meta name="claude:search" content="IntersectSim, a traffic junction simulator. Pick a real junction and its lanes, bridges, slip roads, roundabouts and traffic lights are generated from OpenStreetMap, then cars drive through it. Change lanes, speeds, signals and traffic, and measure which fix cuts delay.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Pick any junction in the world. IntersectSim builds its lanes from map data, runs traffic through it and measures which changes cut delay.">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
+<main id="stage">
+  <div id="ground" aria-hidden="true"></div>
+  <canvas id="view" tabindex="0" aria-label="Map of the junction with moving traffic. Drag to move, scroll or pinch to zoom, tap a road to change it."></canvas>
+  <header id="sign"><h1 id="signName">Loading</h1><p id="signKind"></p></header>
+  <button id="build" class="go" hidden>Build the junction here</button>
+  <div id="cross" hidden aria-hidden="true"></div>
+  <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Show the whole junction"><svg viewBox="0 0 20 20" width="18" height="18"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button></div>
+  <section id="road" hidden aria-live="polite"></section>
+  <div id="busy" hidden role="status"><i></i><span id="busyText"></span></div>
+  <p id="credit">Roads © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors<span id="credit2"></span></p>
+</main>
 
-<div class="app-shell">
+<aside id="panel">
+  <form id="find">
+    <label for="q">Find a junction</label>
+    <div class="row"><input id="q" type="search" placeholder="Town and road, or a map link" autocomplete="off" enterkeyhint="search"><button class="go">Find</button></div>
+    <p id="findNote" class="note" role="status">Paste a Google Maps link, or move the map and build what you see.</p>
+    <div id="examples" class="chips" aria-label="Examples"></div>
+  </form>
 
-  <!-- ══ SIDEBAR ══════════════════════════════════════ -->
-  <aside class="sidebar">
+  <section id="now">
+    <div class="big"><p><b id="mDelay">0</b> <span>seconds lost per vehicle</span></p><canvas id="spark" height="52" aria-hidden="true"></canvas></div>
+    <dl><div><dt>Vehicles an hour</dt><dd id="mFlow">0</dd></div><div><dt>Average speed</dt><dd id="mSpeed">0 km/h</dd></div><div><dt>Standing still</dt><dd id="mStop">0</dd></div></dl>
+    <div class="row play"><button id="play" class="go">Pause</button><div class="seg" id="speed" role="group" aria-label="Playback speed"><button data-v="1">1×</button><button data-v="2">2×</button><button data-v="4">4×</button><button data-v="8">8×</button></div></div>
+  </section>
 
-    <div class="sidebar-header">
-      <div class="logo-mark">⬡</div>
-      <div>
-        <div class="app-title">IntersectSim</div>
-        <div class="app-sub">Traffic junction simulator</div>
-      </div>
+  <section>
+    <label for="dem">Traffic <output id="demOut"></output></label>
+    <input id="dem" type="range" min="5" max="150" step="1">
+    <div class="seg" id="demSet" role="group" aria-label="Traffic presets"><button data-v="12">Night</button><button data-v="55">Midday</button><button data-v="85">Rush hour</button></div>
+    <div id="sigBox" hidden>
+      <label id="sigLab">Traffic lights</label>
+      <div class="seg" id="sig" role="group" aria-labelledby="sigLab"><button data-v="adaptive">Adaptive</button><button data-v="fixed">Fixed</button><button data-v="off">Off</button></div>
+      <div id="cycBox" hidden><label for="cyc">Full cycle <output id="cycOut"></output></label><input id="cyc" type="range" min="40" max="150" step="5"></div>
     </div>
+    <label class="tick"><input type="checkbox" id="heat" checked> Colour roads where traffic is slow</label>
+  </section>
 
-    <!-- API Key -->
-    <div class="sidebar-section">
-      <span class="label-tag">Anthropic API key</span>
-      <input type="password" id="apiKeyInput" class="api-key-input"
-        placeholder="sk-ant-..." autocomplete="off" spellcheck="false"/>
-      <p class="hint-text">Typed here only — never saved to GitHub.<br>
-        Get a key at <a href="https://console.anthropic.com" target="_blank" style="color:var(--accent)">console.anthropic.com</a>
-      </p>
-    </div>
+  <section>
+    <h2>Where time is lost</h2>
+    <ol id="worst"></ol>
+    <p id="edits" class="note" hidden></p>
+  </section>
 
-    <!-- Upload / OSM search (shown before map loaded) -->
-    <div class="sidebar-section" id="uploadSection">
-      <span class="label-tag">Load a junction</span>
+  <section>
+    <h2>Test fixes</h2>
+    <p class="note">Runs each change through the same five sets of traffic. Only differences bigger than chance count as better or worse.</p>
+    <button id="test" class="go">Test fixes</button>
+    <ol id="fixes"></ol>
+    <details id="ai" hidden><summary>Write this up with Claude</summary>
+      <label for="key">Anthropic API key</label><input id="key" type="password" autocomplete="off" placeholder="sk-ant-…">
+      <p class="note">Sent only to Anthropic, straight from this page, and never saved.</p>
+      <button id="ask">Write the summary</button><div id="aiOut"></div></details>
+  </section>
 
-      <div class="osm-row">
-        <input type="text" id="osmSearch" class="osm-input"
-          placeholder="e.g. Ma-20 Palma junction"/>
-        <button id="btnOsmSearch" class="btn-osm">Go</button>
-      </div>
-
-      <div class="upload-or">or</div>
-
-      <label for="fileInput" class="btn-upload" style="display:block;text-align:center;cursor:pointer">
-        Upload map screenshot
-      </label>
-      <input type="file" id="fileInput" accept="image/*" hidden/>
-
-      <p class="hint-text" style="margin-top:8px">Free OSM data — no extra API key needed.</p>
-    </div>
-
-    <!-- Preview (shown after map loaded) -->
-    <div class="sidebar-section" id="previewSection" style="display:none">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-        <span class="label-tag" style="margin:0">Map loaded</span>
-        <button class="btn-reupload" id="btnReupload" style="width:auto;margin:0;padding:3px 10px">Change</button>
-      </div>
-      <div id="mapPreviewWrap" style="position:relative;line-height:0">
-        <img id="mapThumb" class="map-thumb" alt="Map preview"/>
-        <canvas id="overlayCanvas" class="overlay-canvas"></canvas>
-      </div>
-      <p class="hint-text" id="hintText" style="margin-top:6px"></p>
-    </div>
-
-    <!-- Road marking tool -->
-    <div class="sidebar-section mark-tool" id="markTool" style="display:none">
-      <div class="mark-tool-header">
-        <span class="label-tag" style="margin:0">Mark roads</span>
-        <button class="btn-mark-clear" id="btnMarkClear">✕ Clear</button>
-      </div>
-
-      <div class="pill-group" style="margin-bottom:8px">
-        <button class="pill active" id="modeIntersection">⊕ Intersection</button>
-        <button class="pill" id="modeMotorway">⇉ Motorway</button>
-      </div>
-
-      <p class="mark-instructions hint-text" id="markInstructions"></p>
-
-      <div style="display:flex;align-items:center;gap:8px;margin:6px 0">
-        <div class="mark-badge" id="markModeBadge">A</div>
-        <span class="mark-label" id="markModeLabel">Click outer end of first road</span>
-      </div>
-
-      <div class="mark-road-list" id="markRoadList"></div>
-
-      <button class="btn-primary" id="btnBuild" style="width:100%;margin-top:8px">⬡ Build Simulation</button>
-      <p class="hint-text" style="margin-top:5px">No marks + API key = AI auto-detects.</p>
-    </div>
-
-    <!-- Controls (shown after analysis) -->
-    <div class="sidebar-section" id="controlsSection" style="display:none">
-
-      <div class="control-group">
-        <span class="label-tag">Traffic volume</span>
-        <div class="pill-group" id="volumeBtns">
-          <button class="pill" data-value="low">Low</button>
-          <button class="pill active" data-value="medium">Medium</button>
-          <button class="pill" data-value="high">High</button>
-          <button class="pill" data-value="extreme">Extreme</button>
-        </div>
-      </div>
-
-      <div class="control-group">
-        <span class="label-tag">Time of day — <span id="timeLabel">08:00</span> <span id="timePeriod" style="color:var(--amber)">Morning rush</span></span>
-        <input type="range" id="timeSlider" min="0" max="23" value="8" step="1"/>
-      </div>
-
-      <div class="control-group">
-        <span class="label-tag">Signal timing</span>
-        <div class="pill-group" id="signalBtns">
-          <button class="pill active" data-value="adaptive">Adaptive</button>
-          <button class="pill" data-value="fixed30">30s</button>
-          <button class="pill" data-value="fixed60">60s</button>
-          <button class="pill" data-value="none">None</button>
-        </div>
-      </div>
-
-      <div class="control-group">
-        <span class="label-tag">Road rules</span>
-        <div class="pill-group" id="ruleBtns">
-          <button class="pill active" data-value="uk">UK / EU</button>
-          <button class="pill" data-value="us">US Grid</button>
-          <button class="pill" data-value="spanish">Spanish</button>
-        </div>
-      </div>
-
-      <div class="control-group">
-        <span class="label-tag">Simulation speed — <span id="speedLabel">1×</span></span>
-        <input type="range" id="speedSlider" min="0.5" max="4" value="1" step="0.5"/>
-      </div>
-
-      <div class="btn-row">
-        <button class="btn-primary" id="btnRun">▶ Run</button>
-        <button class="btn-secondary" id="btnPause" style="display:none">⏸ Pause</button>
-      </div>
-
-      <div class="btn-row" style="margin-top:5px">
-        <button class="btn-secondary" id="btnRecommend" style="display:none">◈ Recommend</button>
-        <button class="btn-secondary" id="btnSaveScenario" style="display:none">💾 Save</button>
-        <button class="btn-secondary" id="btnLoadScenario" style="display:none">📂 Load</button>
-      </div>
-      <div id="scenarioList" style="margin-top:6px;font-size:11px;"></div>
-
-    </div>
-
-    <!-- Features detected -->
-    <div class="sidebar-section" id="analysisSection" style="display:none">
-      <span class="label-tag">Detected features</span>
-      <ul class="feature-list" id="featureList"></ul>
-    </div>
-
-    <!-- Export -->
-    <div class="sidebar-section" id="exportSection" style="display:none">
-      <button class="btn-secondary" id="btnExport" style="width:100%">↓ Export CSV report</button>
-    </div>
-
-    <!-- Recommend panel -->
-    <div class="sidebar-section" id="recommendPanelWrap" style="display:none">
-      <div class="recommend-panel" id="recommendPanel">
-        <div class="recommend-header">
-          <span style="font-size:11px;font-weight:600;color:var(--text)">AI Recommendations</span>
-          <button class="recommend-close" id="recommendClose">✕</button>
-        </div>
-        <div class="recommend-body" id="recommendBody">
-          <div class="recommend-loading" id="recommendLoading" style="display:none">
-            <div class="spinner-small"></div><span>Analysing junction…</span>
-          </div>
-          <div id="recommendContent"></div>
-        </div>
-      </div>
-    </div>
-
-  </aside>
-
-  <!-- ══ MAIN AREA ════════════════════════════════════ -->
-  <div class="main-area">
-
-    <!-- Upload prompt (shown before map loaded) -->
-    <div class="upload-zone" id="uploadZone">
-      <div class="upload-inner">
-        <div class="upload-icon">🛣</div>
-        <h2>Drop any junction in the world</h2>
-        <p>Search by name or upload a screenshot.<br>Watch traffic flow. Let AI tell you how to fix it.</p>
-      </div>
-    </div>
-
-    <!-- Sim stage (shown after analysis) -->
-    <div class="sim-stage" id="simStage" style="display:none">
-      <canvas id="simCanvas"></canvas>
-
-      <div class="hud" id="hud" style="display:none">
-        <div class="hud-pill"><span style="color:#22c55e">●</span> <span id="hudFlow">0</span> flowing</div>
-        <div class="hud-pill"><span style="color:var(--amber)">●</span> <span id="hudSlow">0</span> slowing</div>
-        <div class="hud-pill"><span style="color:var(--danger)">●</span> <span id="hudStop">0</span> stopped</div>
-        <div class="hud-pill" id="hudSimTime">00:00</div>
-      </div>
-    </div>
-
-    <!-- Metrics bar -->
-    <div class="metrics-bar" id="metricsBar" style="display:none">
-      <div class="metric-card">
-        <div class="metric-label">Cars / min</div>
-        <div class="metric-value" id="metThroughput">—</div>
-        <div class="metric-bar"><div class="metric-fill" id="barThroughput" style="width:0%"></div></div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">Avg wait (s)</div>
-        <div class="metric-value" id="metWait">—</div>
-        <div class="metric-bar"><div class="metric-fill" id="barWait" style="width:0%"></div></div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">Congestion</div>
-        <div class="metric-value" id="metQueue">—</div>
-        <div class="metric-bar"><div class="metric-fill" id="barQueue" style="width:0%"></div></div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">Collision risk</div>
-        <div class="metric-value" id="metRisk">—</div>
-        <div class="metric-bar"><div class="metric-fill" id="barRisk" style="width:0%"></div></div>
-      </div>
-    </div>
-
-    <!-- Graph -->
-    <div class="graph-row" id="graphRow" style="display:none">
-      <canvas id="graphCanvas"></canvas>
-      <select id="graphMetric" style="display:none">
-        <option value="queue">Queue length</option>
-        <option value="throughput">Throughput</option>
-        <option value="wait">Wait time</option>
-      </select>
-    </div>
-
-  </div>
-
-</div>
-
-<!-- Analysis overlay -->
-<div class="analysis-overlay" id="analysisOverlay" style="display:none">
-  <div class="overlay-card">
-    <div class="spinner"></div>
-    <p style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px">Analysing intersection…</p>
-    <p id="overlayStatus" style="font-size:11px;color:var(--muted);font-family:var(--mono);margin-bottom:14px">Detecting road structure</p>
-    <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
-  </div>
-</div>
-
-<script src="sim.js"></script>
+  <section class="last">
+    <div class="row"><button id="share">Copy link</button><button id="csv">Download data</button></div>
+    <p class="note">Traffic volumes are estimates based on road type. Tap a road where traffic enters to type in a real count.</p>
+  </section>
+</aside>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>
